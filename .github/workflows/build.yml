@@ -1,123 +1,37 @@
 
-name: Build Roblox Mod EXE
+name: Build Roblox Helper EXE
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-      - master
-
-permissions:
-  contents: read
+    branches: [main]
 
 jobs:
   build:
-    name: Build Windows EXE
     runs-on: windows-latest
 
     steps:
-      - name: Checkout repository
+      - name: Download project
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Install Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Extract project ZIP
-        shell: pwsh
-        run: |
-          $archives = Get-ChildItem -Path . -Filter "*.zip" -Recurse
-
-          foreach ($archive in $archives) {
-            $dest = Join-Path $env:RUNNER_TEMP "project-extract"
-
-            Expand-Archive `
-              -Path $archive.FullName `
-              -DestinationPath $dest `
-              -Force
-
-            if (Get-ChildItem $dest -Filter "main.py" -Recurse) {
-              Write-Host "Project extracted successfully"
-              break
-            }
-          }
-
-      - name: Locate project
-        id: locate
-        shell: pwsh
-        run: |
-          $root = Join-Path $env:RUNNER_TEMP "project-extract"
-
-          $main = Get-ChildItem `
-            -Path $root `
-            -Filter "main.py" `
-            -Recurse |
-            Select-Object -First 1
-
-          if ($null -eq $main) {
-            throw "main.py not found in extracted ZIP"
-          }
-
-          $dir = $main.Directory.FullName
-
-          "project_dir=$dir" >> $env:GITHUB_OUTPUT
-
-          Write-Host "Project: $dir"
-
       - name: Install dependencies
-        shell: pwsh
         run: |
-          $dir = "${{ steps.locate.outputs.project_dir }}"
-
           python -m pip install --upgrade pip
-
-          if (Test-Path "$dir/requirements.txt") {
-            pip install -r "$dir/requirements.txt"
-          }
-
-          pip install pyinstaller pymem pywin32
+          pip install -r requirements.txt
+          pip install pyinstaller
 
       - name: Build EXE
-        shell: pwsh
         run: |
-          $dir = "${{ steps.locate.outputs.project_dir }}"
-
-          Set-Location $dir
-
-          if (Test-Path "roblox_mod.spec") {
-            pyinstaller --clean --noconfirm roblox_mod.spec
-          }
-          else {
-            pyinstaller --clean --noconfirm `
-              --onefile `
-              --windowed `
-              --name "SwillRobloxMod" `
-              main.py
-          }
-
-      - name: Verify build
-        shell: pwsh
-        run: |
-          $dir = "${{ steps.locate.outputs.project_dir }}"
-
-          $exe = Get-ChildItem `
-            -Path $dir `
-            -Filter "*.exe" `
-            -Recurse |
-            Select-Object -First 1
-
-          if ($null -eq $exe) {
-            throw "EXE build failed!"
-          }
-
-          Write-Host "EXE created: $($exe.FullName)"
+          pyinstaller --noconfirm --clean --onefile --windowed --name RobloxHelper main.py
 
       - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
-          name: SwillRobloxMod-Windows
-          path: ${{ steps.locate.outputs.project_dir }}/dist/*.exe
+          name: RobloxHelper-Windows
+          path: dist/RobloxHelper.exe
           if-no-files-found: error
-          retention-days: 30
